@@ -1,101 +1,11 @@
-import "./ChatWindow.css";
-import Chat from "./Chat.jsx";
+import { useContext, useRef, useState } from "react";
 import { MyContext } from "./MyContext.jsx";
-import { useContext, useState, useEffect } from "react";
-import {ScaleLoader} from "react-spinners";
-
-function ChatWindow() {
-    const {prompt, setPrompt, reply, setReply, currThreadId, setPrevChats, setNewChat} = useContext(MyContext);
-    const [loading, setLoading] = useState(false);
-    const [isOpen, setIsOpen] = useState(false);
-
-    const getReply = async () => {
-        setLoading(true);
-        setNewChat(false);
-
-        console.log("message ", prompt, " threadId ", currThreadId);
-        const options = {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                message: prompt,
-                threadId: currThreadId
-            })
-        };
-
-        try {
-            const response = await fetch("http://localhost:8000/api/chat", options);
-            const res = await response.json();
-            console.log(res);
-            setReply(res.reply);
-        } catch(err) {
-            console.log(err);
-        }
-        setLoading(false);
-    }
-
-    //Append new chat to prevChats
-    useEffect(() => {
-        if(prompt && reply) {
-            setPrevChats(prevChats => (
-                [...prevChats, {
-                    role: "user",
-                    content: prompt
-                },{
-                    role: "assistant",
-                    content: reply
-                }]
-            ));
-        }
-
-        setPrompt("");
-    }, [reply]);
-
-
-    const handleProfileClick = () => {
-        setIsOpen(!isOpen);
-    }
-
-    return (
-        <div className="chatWindow">
-            <div className="navbar">
-                <span>SigmaGPT <i className="fa-solid fa-chevron-down"></i></span>
-                <div className="userIconDiv" onClick={handleProfileClick}>
-                    <span className="userIcon"><i className="fa-solid fa-user"></i></span>
-                </div>
-            </div>
-            {
-                isOpen && 
-                <div className="dropDown">
-                    <div className="dropDownItem"><i class="fa-solid fa-gear"></i> Settings</div>
-                    <div className="dropDownItem"><i class="fa-solid fa-cloud-arrow-up"></i> Upgrade plan</div>
-                    <div className="dropDownItem"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log out</div>
-                </div>
-            }
-            <Chat></Chat>
-
-            <ScaleLoader color="#fff" loading={loading}>
-            </ScaleLoader>
-            
-            <div className="chatInput">
-                <div className="inputBox">
-                    <input placeholder="Ask anything"
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter'? getReply() : ''}
-                    >
-                           
-                    </input>
-                    <div id="submit" onClick={getReply}><i className="fa-solid fa-paper-plane"></i></div>
-                </div>
-                <p className="info">
-                    SigmaGPT can make mistakes. Check important info. See Cookie Preferences.
-                </p>
-            </div>
-        </div>
-    )
+import Chat from "./Chat.jsx";
+import "./ChatWindow.css";
+export default function ChatWindow() {
+  const { threadId, messages, setMessages } = useContext(MyContext);
+  const [prompt, setPrompt] = useState(""); const [loading, setLoading] = useState(false); const [listening, setListening] = useState(false); const recognitionRef = useRef(null);
+  async function send(event) { event.preventDefault(); const message = prompt.trim(); if (!message || loading) return; setPrompt(""); setLoading(true); try { const response = await fetch("http://localhost:8000/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ threadId, message }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error); setMessages((current) => [...current, { role: "user", content: message }, { role: "assistant", content: data.reply }]); } catch (error) { setPrompt(message); alert(error.message || "Could not send message"); } finally { setLoading(false); } }
+  function toggleMicrophone() { if (listening) { recognitionRef.current?.stop(); return; } const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SpeechRecognition) { alert("Speech recognition is not supported in this browser. Try Chrome or Edge."); return; } const recognition = new SpeechRecognition(); recognition.lang = "en-US"; recognition.interimResults = false; recognition.onresult = (event) => setPrompt((current) => current + (current ? " " : "") + event.results[0][0].transcript); recognition.onend = () => setListening(false); recognition.onerror = () => setListening(false); recognitionRef.current = recognition; setListening(true); recognition.start(); }
+  return <main className="chat-window"><header>SigmaGPT</header><Chat messages={messages} loading={loading} /><form onSubmit={send}><div className="input-box"><textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Message SigmaGPT" rows="1" /><button className={listening ? "icon-button listening" : "icon-button"} type="button" onClick={toggleMicrophone} aria-label="Use microphone" title="Use microphone"><i className="fa-solid fa-microphone" /></button><button className="icon-button send-button" type="submit" disabled={!prompt.trim() || loading} aria-label="Send message" title="Send message"><i className="fa-solid fa-arrow-up" /></button></div></form></main>;
 }
-
-export default ChatWindow;

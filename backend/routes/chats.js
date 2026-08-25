@@ -69,35 +69,20 @@ router.delete("/thread/:threadId", async (req, res) => {
 
 router.post("/chat", async(req, res) => {
     const {threadId, message} = req.body;
-
-    if(!threadId || !message) {
-        res.status(400).json({error: "missing required fields"});
-    }
-
+    const cleanMessage = message?.trim();
+    if(!threadId || !cleanMessage) return res.status(400).json({error: "A message is required"});
     try {
-        let thread = await Thread.findOne({threadId});
-
-        if(!thread) {
-            //create a new thread in Db
-            thread = new Thread({
-                threadId,
-                title: message,
-                messages: [{role: "user", content: message}]
-            });
-        } else {
-            thread.messages.push({role: "user", content: message});
-        }
-
-        const assistantReply = await getOpenAIAPIResponse(message);
-
-        thread.messages.push({role: "assistant", content: assistantReply});
-        thread.updatedAt = new Date();
-
-        await thread.save();
+        await Thread.findOneAndUpdate(
+            {threadId},
+            {$setOnInsert: {title: cleanMessage.slice(0, 80)}, $push: {messages: {role: "user", content: cleanMessage}}},
+            {upsert: true, new: true}
+        );
+        const assistantReply = await getOpenAIAPIResponse(cleanMessage);
+        await Thread.findOneAndUpdate({threadId}, {$push: {messages: {role: "assistant", content: assistantReply}}});
         res.json({reply: assistantReply});
     } catch(err) {
-        console.log(err);
-        res.status(500).json({error: "something went wrong"});
+        console.error("Chat request failed:", err.message);
+        res.status(500).json({error: "Unable to complete the chat request"});
     }
 });
 
